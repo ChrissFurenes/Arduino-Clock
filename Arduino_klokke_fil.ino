@@ -11,13 +11,10 @@
 
 
 const boolean static_IP = false;
-IPAddress IP(10,230,0,201);
-IPAddress DNS(10,230,0,1); 
-IPAddress GW(10,230,0,1);    
+IPAddress IP(10,230,20,201);
+IPAddress DNS(10,230,20,1); 
+IPAddress GW(10,230,20,1);    
 IPAddress MASK(255,255,255,0); 
-
-
-IPAddress timeServer(10, 230, 0, 1);
 
 
 const char ssid[] = SECRET_SSID;
@@ -28,6 +25,9 @@ int h = -1;
 float rr = 255;
 float gg = 0;
 float bb = 0;
+
+boolean power = 1;
+String textState;
 
 float brightness = 1.0;
 
@@ -59,7 +59,7 @@ DS3231 Clock;
 
 
 
-NTPClient timeClient(ntpUDP, "10.230.0.1", 3600, 60000);
+NTPClient timeClient(ntpUDP, "10.230.20.1", 3600, 60000);
 
 void connect() {
   Serial.print("checking wifi...");
@@ -90,6 +90,8 @@ void messageReceived(String &topic, String &payload) {
     if (payload == "online"){
       client.publish("led-clock/status/brightness", String(FastLED.getBrightness()));
       client.publish("led-clock/status/rgb",String(String(rr).toInt()) + "," + String(String(gg).toInt()) + "," + String(String(bb).toInt()));
+      textState = power ? "ON" : "OFF";
+      client.publish("led-clock/status/power", textState);
     }
   }
 
@@ -110,8 +112,10 @@ void messageReceived(String &topic, String &payload) {
     bb = payload.substring(payload.lastIndexOf(',')+1,payload.length()).toInt();
     client.publish("led-clock/status/rgb",String(String(rr).toInt()) + "," + String(String(gg).toInt()) + "," + String(String(bb).toInt()));
     client.publish("led-clock/status/brightness", String(FastLED.getBrightness()));
-    client.publish("led-clock/power", "ON");
-    //SetColor(rr,gg,bb);
+    power = 1;
+    textState = power ? "ON" : "OFF";
+    client.publish("led-clock/status/power", textState);
+    SetColor(rr,gg,bb);
   }
 
   if (topic == "led-clock/set/brightness"){
@@ -123,12 +127,14 @@ void messageReceived(String &topic, String &payload) {
   Serial.println("farge: " + String(String(rr).toInt()) + "," + String(String(gg).toInt()) + "," + String(String(bb).toInt()));
     if (topic == "led-clock/command"){
     if (payload == "ON"){
-      client.publish("led-clock/power", "ON");
+      power = 1;
+      textState = power ? "ON" : "OFF";
+      client.publish("led-clock/status/power", textState);
       client.publish("led-clock/status/brightness", String(FastLED.getBrightness()));
       client.publish("led-clock/status/rgb",String(String(rr).toInt()) + "," + String(String(gg).toInt()) + "," + String(String(bb).toInt()));
       SetColor(String(rr).toInt(),String(gg).toInt(),String(bb).toInt());
     }else{
-      client.publish("led-clock/power", "OFF");
+      client.publish("led-clock/status/power", "OFF");
       SetColor(0,0,0);
     }
   }
@@ -142,14 +148,16 @@ void setup() {
   Serial.begin(115200);
   //Terminal.begin();
   Serial.println("Starting");
+  WiFi.init();
+  m2m_wifi_enable_sntp(0);
   WiFi.begin(ssid, pass);
   WiFiOTA.begin("Arduino", "password", InternalStorage);
   Serial.println("Lys Styrke: " +String(FastLED.getBrightness()));
   client.begin(MQTT_IP, wifi);
   client.onMessage(messageReceived);
   connect();
-  
-  client.publish("led-clock/power", "ON");
+  textState = power ? "ON" : "OFF";
+  client.publish("led-clock/status/power", textState);
   client.publish("led-clock/status/brightness",String(FastLED.getBrightness()));
   client.publish("led-clock/status/rgb",String(String(rr).toInt()) + "," + String(String(gg).toInt()) + "," + String(String(bb).toInt()));
   //client.publish("led-clock/status/effect","Seconds_on");
